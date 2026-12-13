@@ -1,0 +1,5 @@
+Guest: What's the weather today?
+
+[model] I'm sorry, but I can't provide information about the weather. If you have any questions about your booking or need assistance with check-in or check-out, feel free to ask!
+
+Agent: I'm sorry, but I can't provide information about the weather. If you have any questions about your booking or need assistance with check-in or check-out, feel free to ask!

@@ -1,0 +1,310 @@
+{
+  "name": "ShopNow Incident Routing",
+  "nodes": [
+    {
+      "parameters": {
+        "content": "## Before you run this\n1. Paste team-directory.csv into a Google Sheet tab named Team Directory.\n2. Open the Team Directory tool. Attach Google Sheets, set the spreadsheet id, and choose that tab. Use Read / Get row(s), and return all rows.\n3. Open the OpenAI Chat Model node and attach your OpenAI credential.\n4. Edit the four values on Front desk input, then execute the workflow.\n5. Read the summary on Front desk note. It should be plain text, and the email, phone, and token from the sample should already be masked.\n",
+        "height": 280,
+        "width": 420,
+        "color": 4
+      },
+      "id": "a1b2c3d4-0001-4000-8000-000000000001",
+      "name": "Setup",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        240,
+        40
+      ]
+    },
+    {
+      "parameters": {},
+      "id": "a1b2c3d4-0002-4000-8000-000000000002",
+      "name": "Manual Trigger",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        240,
+        400
+      ]
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "error-summary",
+              "name": "error_summary",
+              "value": "Customers say checkout fails at the payment step. One person wrote from amira.khan@example.com and left +1 415 555 0142. They also pasted demo-access-key-7Hq2LmZp9XcV4RtB8wNa.",
+              "type": "string"
+            },
+            {
+              "id": "specific-error",
+              "name": "specific_error",
+              "value": "Card was declined and then charged twice. Reference 4242424242424242",
+              "type": "string"
+            },
+            {
+              "id": "users-affected",
+              "name": "users_affected",
+              "value": 180,
+              "type": "number"
+            },
+            {
+              "id": "minutes-since-start",
+              "name": "minutes_since_start",
+              "value": 75,
+              "type": "number"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "a1b2c3d4-0003-4000-8000-000000000003",
+      "name": "Front desk input",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        500,
+        400
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const item = $input.first().json;\n\nfunction redact(text) {\n  if (text === undefined || text === null) return '';\n  let out = String(text);\n  out = out.replace(/[A-Z0-9._%+-]+@[A-Z0-9.-]+\\.[A-Z]{2,}/gi, '[REDACTED_EMAIL]');\n  out = out.replace(/\\b(?:AKIA|ASIA)[A-Z0-9]{16}\\b/g, '[REDACTED_TOKEN]');\n  out = out.replace(/\\b(?:sk|pk|rk|ghp|gho|xox[abp])[-_][A-Za-z0-9_-]{12,}/g, '[REDACTED_TOKEN]');\n  out = out.replace(/\\b(?=[A-Za-z0-9_-]*\\d)(?=[A-Za-z0-9_-]*[A-Za-z])[A-Za-z0-9_-]{16,}\\b/g, '[REDACTED_TOKEN]');\n  out = out.replace(/\\b[A-Za-z0-9_-]{24,}\\b/g, '[REDACTED_TOKEN]');\n  out = out.replace(/\\+\\d{1,3}(?:[\\s.-]*\\d){7,14}/g, '[REDACTED_PHONE]');\n  out = out.replace(/\\(\\d{3}\\)\\s*\\d{3}[-.\\s]?\\d{4}/g, '[REDACTED_PHONE]');\n  out = out.replace(/\\b\\d{3}[-.\\s]\\d{3}[-.\\s]\\d{4}\\b/g, '[REDACTED_PHONE]');\n  out = out.replace(/\\b0?[6-9]\\d{4}[\\s-]?\\d{5}\\b/g, '[REDACTED_PHONE]');\n  out = out.replace(/\\b\\d(?:[ -]?\\d){11,18}\\b/g, '[REDACTED_NUMBER]');\n  out = out.replace(/\\b\\d{8,}\\b/g, '[REDACTED_NUMBER]');\n  return out;\n}\n\nreturn [\n  {\n    json: {\n      error_summary: redact(item.error_summary),\n      specific_error: redact(item.specific_error),\n      users_affected: item.users_affected,\n      minutes_since_start: item.minutes_since_start,\n    },\n  },\n];"
+      },
+      "id": "a1b2c3d4-0004-4000-8000-000000000004",
+      "name": "Redact sensitive text",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        760,
+        400
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const item = $input.first().json;\nconst users = Number(item.users_affected) || 0;\nconst minutes = Number(item.minutes_since_start) || 0;\nconst text = `${item.error_summary || ''} ${item.specific_error || ''}`.toLowerCase();\nconst paymentProblem = /checkout|payment|charged twice|double charg|card/.test(text);\n\nlet severity_hint = 'low';\nif (users >= 100 || minutes >= 60 || paymentProblem) {\n  severity_hint = 'high';\n} else if (users >= 10 || minutes >= 15) {\n  severity_hint = 'medium';\n}\n\nlet urgency = 'new';\nif (minutes >= 60) urgency = 'prolonged';\nelse if (minutes >= 15) urgency = 'ongoing';\n\nreturn [{ json: { ...item, severity_hint, urgency } }];"
+      },
+      "id": "a1b2c3d4-0005-4000-8000-000000000005",
+      "name": "Derive severity and urgency",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1020,
+        400
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const item = $input.first().json;\nconst agent_prompt = [\n  'A front-desk agent needs a routing decision. Use only the redacted text below.',\n  '',\n  'What was reported:',\n  item.error_summary || '(nothing entered)',\n  '',\n  'Exact error guests see:',\n  item.specific_error || '(none)',\n  '',\n  `People affected (rough): ${item.users_affected}`,\n  `Minutes since the first report: ${item.minutes_since_start}`,\n  `Severity hint: ${item.severity_hint}`,\n  `Urgency: ${item.urgency}`,\n  '',\n  'Decide which one team should handle this, and what the front desk should do first.',\n  'You must call the Team Directory tool before you name a team, a contact, or a channel.',\n  'Copy the team, on-call contact, and escalation channel from the tool result. Do not invent them.',\n  'Name an additional team only when the directory shows a second team that clearly shares the problem. Otherwise write none.',\n  'Match the first action to the severity hint and the urgency.',\n  'High severity: tell them to contact on-call now, not to wait.',\n  'Prolonged urgency: say this has already been going on and to escalate.',\n  'Low severity: do not tell them to declare a major incident.',\n  '',\n  'Reply in labeled lines, not JSON:',\n  'Team: ...',\n  'Additional team: ...',\n  'On-call contact: ...',\n  'Escalation channel: ...',\n  'First action: ...',\n  'Why: ...',\n].join('\\n');\n\nreturn [{ json: { ...item, agent_prompt } }];"
+      },
+      "id": "a1b2c3d4-0006-4000-8000-000000000006",
+      "name": "Build agent prompt",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1280,
+        400
+      ]
+    },
+    {
+      "parameters": {
+        "promptType": "define",
+        "text": "={{ $json.agent_prompt }}",
+        "options": {
+          "systemMessage": "You are the ShopNow incident routing agent. You help a non-technical front-desk agent decide which team should handle a production incident and what that person should do first.\n\nYou have one tool, the Team Directory sheet. It is the only source of team names, on-call contacts, and escalation channels. Call it before you recommend a team. If you do not call it, you do not know who to contact.\n\nGive one clear recommendation, not a menu of options. Pick the team whose typical symptoms match the report. Mention a second team only when the symptoms clearly overlap two rows.\n\nWrite short sentences for a front-desk agent. Do not reply with JSON.",
+          "returnIntermediateSteps": true
+        }
+      },
+      "id": "a1b2c3d4-0007-4000-8000-000000000007",
+      "name": "Incident Routing Agent",
+      "type": "@n8n/n8n-nodes-langchain.agent",
+      "typeVersion": 1.7,
+      "position": [
+        1560,
+        400
+      ]
+    },
+    {
+      "parameters": {
+        "model": {
+          "__rl": true,
+          "mode": "list",
+          "value": "gpt-4o-mini"
+        },
+        "options": {}
+      },
+      "id": "a1b2c3d4-0008-4000-8000-000000000008",
+      "name": "OpenAI Chat Model",
+      "type": "@n8n/n8n-nodes-langchain.lmChatOpenAi",
+      "typeVersion": 1.2,
+      "position": [
+        1480,
+        640
+      ]
+    },
+    {
+      "parameters": {
+        "descriptionType": "manual",
+        "toolDescription": "Look up the ShopNow team that owns a problem. Returns every row from the Team Directory sheet: team, owns, typical_symptoms_reported, on_call_contact, and escalation_channel. Call this before naming a team, an email, or a channel. Use only values that appear in the rows. Do not invent a contact.",
+        "resource": "sheet",
+        "operation": "read",
+        "documentId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "REPLACE_WITH_YOUR_SPREADSHEET_ID"
+        },
+        "sheetName": {
+          "__rl": true,
+          "mode": "name",
+          "value": "Team Directory"
+        },
+        "options": {}
+      },
+      "id": "a1b2c3d4-0009-4000-8000-000000000009",
+      "name": "Team Directory",
+      "type": "n8n-nodes-base.googleSheetsTool",
+      "typeVersion": 4.5,
+      "position": [
+        1720,
+        640
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const prior = $('Derive severity and urgency').first().json;\nconst agent = $input.first().json;\nconst text = String(agent.output || agent.text || agent.response || '').replace(/\\*\\*/g, '');\n\nfunction line(label) {\n  const match = text.match(new RegExp('^' + label + ':\\\\s*(.*)$', 'im'));\n  return match ? match[1].trim() : '';\n}\n\nlet team = line('Team');\nlet additional = line('Additional team');\nlet contact = line('On-call contact');\nlet channel = line('Escalation channel');\nlet first = line('First action');\nconst why = line('Why');\nconst notes = [];\n\nif (!team) {\n  notes.push('The reply did not name a team from the directory. Do not guess one; run the workflow again.');\n}\nif (additional && /^none\\.?$/i.test(additional)) additional = '';\n\n// Contacts must come from the rows the sheet tool actually returned, not from the model's text.\nconst rows = [];\n(function collect(value) {\n  if (typeof value === 'string') {\n    try { collect(JSON.parse(value)); } catch (e) { /* not JSON */ }\n  } else if (value && typeof value === 'object') {\n    if (value.team && value.on_call_contact) rows.push(value);\n    else Object.values(value).forEach(collect);\n  }\n})((agent.intermediateSteps || []).map((step) => step.observation));\nconst row = rows.find((r) => String(r.team).trim().toLowerCase() === team.toLowerCase());\nif (row) {\n  team = row.team;\n  contact = row.on_call_contact;\n  channel = row.escalation_channel;\n} else {\n  notes.push('The team could not be confirmed in the Team Directory. Run the workflow again.');\n  team = contact = channel = additional = first = '';\n}\nif (additional && !rows.some((r) => String(r.team).toLowerCase() === additional.toLowerCase())) additional = '';\n\nif (row && prior.severity_hint === 'high') {\n  const immediate = /contact|call|page|message|escalate|on-call|on call|channel/i.test(first);\n  const withoutDoNotWait = first.replace(/\\b(?:do not|don't)\\s+wait\\b/gi, 'act now');\n  const waiting = /\\b(wait|monitor|later|no rush)\\b/i.test(withoutDoNotWait);\n  if (!immediate || waiting) {\n    const who = contact || 'the on-call contact above';\n    const where = channel || 'the escalation channel above';\n    first = `Contact the on-call now using ${who} and ${where}. Do not wait.`;\n    notes.push('Adjusted the first action so a high-severity incident is handled immediately.');\n  }\n}\n\nif (row && prior.urgency === 'prolonged') {\n  const tone = `${first} ${why}`;\n  if (!/already|going on|prolong|escalat/i.test(tone)) {\n    const who = contact || 'the on-call contact above';\n    const where = channel || 'the escalation channel above';\n    first = `This has already been going on, so escalate now: contact ${who} via ${where}. Do not wait.`;\n    notes.push('Adjusted the first action so a prolonged incident is escalated.');\n  }\n}\n\nif (prior.severity_hint === 'low' && /major incident|all hands|sev-?1|page everyone/i.test(first)) {\n  first = 'Tell the customer you have logged it and pass the details to the team during normal support hours. Do not declare a major incident.';\n  notes.push('Adjusted the first action so a low-severity incident is not treated as a major incident.');\n}\n\nreturn [\n  {\n    json: {\n      error_summary: prior.error_summary,\n      severity_hint: prior.severity_hint,\n      urgency: prior.urgency,\n      team,\n      additional_team: additional,\n      on_call_contact: contact,\n      escalation_channel: channel,\n      first_action: first,\n      why,\n      validation_notes: notes.join(' '),\n    },\n  },\n];"
+      },
+      "id": "a1b2c3d4-0010-4000-8000-000000000010",
+      "name": "Validate decision",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1860,
+        400
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const item = $input.first().json;\n\nfunction title(value) {\n  const text = String(value || '');\n  return text.charAt(0).toUpperCase() + text.slice(1);\n}\n\nconst lines = [\n  'ShopNow incident note',\n  '',\n  `Severity: ${title(item.severity_hint)}`,\n  `Urgency: ${title(item.urgency)}`,\n  '',\n  `What was reported: ${item.error_summary}`,\n  '',\n  `Team to contact: ${item.team || 'Not found in the team directory. Please run this again.'}`,\n];\nif (item.additional_team) lines.push(`Also tell: ${item.additional_team}`);\nlines.push(`On-call contact: ${item.on_call_contact || 'Not confirmed'}`);\nlines.push(`Escalation channel: ${item.escalation_channel || 'Not confirmed'}`);\nlines.push('');\nlines.push(`Do this first: ${item.first_action || 'Do not guess a team. Run this again, or ask your shift lead.'}`);\nif (item.why) lines.push(`Why this team: ${item.why}`);\nif (item.validation_notes) {\n  lines.push('');\n  lines.push(`Check: ${item.validation_notes}`);\n}\n\nreturn [{ json: { summary: lines.join('\\n') } }];"
+      },
+      "id": "a1b2c3d4-0011-4000-8000-000000000011",
+      "name": "Front desk note",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2120,
+        400
+      ]
+    }
+  ],
+  "connections": {
+    "Manual Trigger": {
+      "main": [
+        [
+          {
+            "node": "Front desk input",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Front desk input": {
+      "main": [
+        [
+          {
+            "node": "Redact sensitive text",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Redact sensitive text": {
+      "main": [
+        [
+          {
+            "node": "Derive severity and urgency",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Derive severity and urgency": {
+      "main": [
+        [
+          {
+            "node": "Build agent prompt",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build agent prompt": {
+      "main": [
+        [
+          {
+            "node": "Incident Routing Agent",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "OpenAI Chat Model": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "Incident Routing Agent",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Team Directory": {
+      "ai_tool": [
+        [
+          {
+            "node": "Incident Routing Agent",
+            "type": "ai_tool",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Incident Routing Agent": {
+      "main": [
+        [
+          {
+            "node": "Validate decision",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Validate decision": {
+      "main": [
+        [
+          {
+            "node": "Front desk note",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "pinData": {},
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "staticData": null,
+  "meta": {
+    "templateCredsSetupCompleted": true
+  }
+}

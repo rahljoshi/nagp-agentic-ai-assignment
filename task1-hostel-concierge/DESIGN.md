@@ -1,0 +1,9 @@
+# Design note
+
+This concierge is an agent because a guest message is not answered in one shot. `run_turn` in `agent/loop.py` sends the session history to the model, and if the model requests a tool, the program runs that tool, appends the result, and calls the model again. A chatbot would only write the next sentence. The loop ends when the model returns text and no tool call, or when the tool count reaches `MAX_TOOL_STEPS` in `agent/config.py`. At the limit it returns a fixed sentence and does not call the model again.
+
+The signed-in guest is the `SESSION_CONTEXT` object in that same config file: guest `g305`, room `305`. `app.py` starts the MCP server with those values in the environment. `get_my_booking` and `request_stay_action` read that object. The model has no argument that selects the real guest or room. If the guest types another room, the loop copies that claim into `requested_room`. `access_decision` in `agent/bookings.py` then returns `blocked` before the booking file is opened, so the other row is never loaded.
+
+Before asking for approval, the loop reads the booking and refuses actions that do not fit it. Approval is also in code. `APPROVAL_REQUIRED_TOOLS` contains `request_stay_action` and does not contain the read tool. When the model asks for a listed tool, `run_turn` prints the proposed action and waits for approve or reject before it makes the MCP call. Reject sends back "nothing was changed" and does not call the server, so the file cannot be updated. The system prompt tells the model to wait for the tool result, but that sentence is not the gate. The gate is the `if call.name in approval_tools` check.
+
+The chat is remembered because the `Concierge` object keeps one message list for the process. Each turn appends the guest message, any tool calls, and the reply, and the next turn sends that list again.

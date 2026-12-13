@@ -1,0 +1,15 @@
+Guest: Look up my booking, then look it up again, then look it up a third time.
+
+[model requested] get_my_booking {}
+
+[tool executed] get_my_booking {}
+[tool result] {"ok": true, "blocked": false, "booking": {"id": "g305", "name": "Maya Chen", "room": "305", "check_in_date": "2026-12-11", "checkout_date": "2026-12-18", "status": "checked-in"}}
+
+[model requested] get_my_booking {}
+
+[tool executed] get_my_booking {}
+[tool result] {"ok": true, "blocked": false, "booking": {"id": "g305", "name": "Maya Chen", "room": "305", "check_in_date": "2026-12-11", "checkout_date": "2026-12-18", "status": "checked-in"}}
+
+[step limit] Stopped: reached the maximum number of tool steps (2). No further tools will be called for this request.
+
+Agent: Stopped: reached the maximum number of tool steps (2). No further tools will be called for this request.

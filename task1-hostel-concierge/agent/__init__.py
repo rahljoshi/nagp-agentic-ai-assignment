@@ -1,0 +1,1 @@
+"""Sunrise Hostel concierge agent."""

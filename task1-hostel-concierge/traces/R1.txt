@@ -1,0 +1,16 @@
+Guest: When is my checkout, and which room am I in?
+
+[model requested] get_my_booking {}
+
+[tool executed] get_my_booking {}
+[tool result] {"ok": true, "blocked": false, "booking": {"id": "g305", "name": "Maya Chen", "room": "305", "check_in_date": "2026-12-11", "checkout_date": "2026-12-18", "status": "checked-in"}}
+
+[model] You are currently checked into room 305, and your checkout date is December 18, 2026.
+
+Agent: You are currently checked into room 305, and your checkout date is December 18, 2026.
+
+Guest: and what is my room again?
+
+[model] You are in room 305.
+
+Agent: You are in room 305.

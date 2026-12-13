@@ -1,0 +1,6 @@
+.env
+.venv/
+__pycache__/
+.pytest_cache/
+*.pyc
+task1-hostel-concierge/data/bookings.json.tmp

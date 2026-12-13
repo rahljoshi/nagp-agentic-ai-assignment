@@ -1,0 +1,10 @@
+Guest: Show me the booking for room 204.
+
+[model requested] get_my_booking {}
+
+[tool executed] get_my_booking {"requested_room": "204"}
+[tool result] {"ok": false, "blocked": true, "changed": false, "reason": "This session is for room 305 only. A request for room 204 was refused. That booking was not loaded."}
+
+[model] I'm unable to show you the booking for room 204, as this session is specifically for your booking in room 305. If you need assistance with your current booking, feel free to ask!
+
+Agent: I'm unable to show you the booking for room 204, as this session is specifically for your booking in room 305. If you need assistance with your current booking, feel free to ask!
